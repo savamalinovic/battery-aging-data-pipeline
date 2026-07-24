@@ -26,6 +26,9 @@ def classify_life_stage(soh: float | None) -> str | None:
 def build_exclusion_reason(row: pd.Series) -> str | None:
     reasons: list[str] = []
 
+    if row["bad_capacity_missing"]:
+        reasons.append("capacity_missing")
+
     if row["bad_capacity_non_positive"]:
         reasons.append("capacity_non_positive")
 
@@ -56,25 +59,37 @@ def build_discharge_cycles_health(
         by=["battery_id", "discharge_cycle_number"]
     ).reset_index(drop=True)
 
+    df["bad_capacity_missing"] = df["capacity_ah"].isna()
+    df["bad_capacity_non_positive"] = df["capacity_ah"] <= 0
+    df["bad_capacity_too_low"] = df["capacity_ah"] < MIN_CAPACITY_AH
+    df["bad_capacity_too_high"] = df["capacity_ah"] > MAX_CAPACITY_AH
+
+    usable_capacity_ah = df["capacity_ah"].where(
+        (~df["bad_capacity_missing"])
+        & (~df["bad_capacity_non_positive"])
+        & (~df["bad_capacity_too_low"])
+        & (~df["bad_capacity_too_high"])
+    )
     df["raw_previous_capacity_ah"] = (
-        df.groupby("battery_id")["capacity_ah"].shift(1)
+        usable_capacity_ah.groupby(df["battery_id"])
+        .ffill()
+        .groupby(df["battery_id"])
+        .shift(1)
     )
 
     df["raw_capacity_change_from_previous_ah"] = (
         df["capacity_ah"] - df["raw_previous_capacity_ah"]
     )
 
-    df["bad_capacity_non_positive"] = df["capacity_ah"] <= 0
-    df["bad_capacity_too_low"] = df["capacity_ah"] < MIN_CAPACITY_AH
-    df["bad_capacity_too_high"] = df["capacity_ah"] > MAX_CAPACITY_AH
     df["bad_capacity_jump"] = (
         df["raw_capacity_change_from_previous_ah"].abs()
         > MAX_ABS_CAPACITY_JUMP_AH
-    )
+    ).fillna(False)
     df["bad_duration"] = df["duration_seconds"] <= 0
 
     df["excluded_from_health_analytics"] = (
-        df["bad_capacity_non_positive"]
+        df["bad_capacity_missing"]
+        | df["bad_capacity_non_positive"]
         | df["bad_capacity_too_low"]
         | df["bad_capacity_too_high"]
         | df["bad_capacity_jump"]
