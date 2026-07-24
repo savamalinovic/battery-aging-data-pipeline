@@ -23,6 +23,14 @@ data/downloads/*
 !data/dashboard/.gitkeep
 !data/downloads/.gitkeep
 
+# Version the protocol audit inputs and read-only audit snapshot explicitly.
+!configs/battery_experiment_metadata.csv
+!data/quality/capacity_protocol_audit.csv
+!data/quality/capacity_protocol_audit.parquet
+
+# Training scripts reproduce these local fold artifacts.
+models/
+
 .vscode/
 .idea/
 .DS_Store
