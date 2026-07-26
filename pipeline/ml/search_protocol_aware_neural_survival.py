@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from collections.abc import Callable, Mapping
 from typing import Sequence
 
 import joblib
 import numpy as np
 import pandas as pd
 import torch
+from torch import nn
 from sklearn.preprocessing import StandardScaler
 
 from pipeline.ml.build_survival_dataset import FEATURE_COLUMNS
@@ -719,6 +721,29 @@ class ProtocolNeuralSearchResult:
     selected_history_paths: list[Path]
 
 
+@dataclass(frozen=True)
+class ProtocolSearchHooks:
+    """Optional fold-local customizations for the generic protocol search.
+
+    Defaults retain the original protocol-aware architecture and artifacts.
+    Hooks receive only the current fold's training-derived initialization; the
+    outer test frame is unavailable until after candidate selection.
+    """
+
+    model_factory: Callable[
+        [ProtocolNeuralCandidate, int, int, object], nn.Module
+    ] | None = None
+    fold_local_model_initialization: Callable[
+        [FoldSplit, pd.DataFrame, TrainingConfig], object
+    ] | None = None
+    prediction_enrichment: Callable[
+        [pd.DataFrame, nn.Module, pd.DataFrame, Sequence[str]], pd.DataFrame
+    ] | None = None
+    metadata_enrichment: Callable[
+        [dict[str, object], nn.Module, FoldSplit, object], Mapping[str, object]
+    ] | None = None
+
+
 def _assert_targets_and_weights_unchanged(
     original: pd.DataFrame,
     prepared: pd.DataFrame,
@@ -743,6 +768,7 @@ def run_protocol_aware_search(
     oof_predictions_path: Path,
     config: TrainingConfig = TrainingConfig(),
     candidates: Sequence[ProtocolNeuralCandidate] = PROTOCOL_NEURAL_CANDIDATES,
+    hooks: ProtocolSearchHooks = ProtocolSearchHooks(),
 ) -> ProtocolNeuralSearchResult:
     """Run the fixed four-candidate search without test-fold leakage."""
     validate_protocol_dataset(dataset)
@@ -772,11 +798,30 @@ def run_protocol_aware_search(
     preprocessing_metadata_paths: list[Path] = []
     history_paths: list[Path] = []
 
+    def default_model_factory(
+        candidate: ProtocolNeuralCandidate,
+        number_of_features: int,
+        number_of_intervals: int,
+        initialization: object,
+    ) -> nn.Module:
+        del initialization
+        return _candidate_model(
+            candidate,
+            number_of_features=number_of_features,
+            number_of_intervals=number_of_intervals,
+        )
+
+    model_factory = hooks.model_factory or default_model_factory
+    fold_initializer = hooks.fold_local_model_initialization or (
+        lambda fold, train_rows, current_config: None
+    )
+
     for fold in folds:
         train_rows = _rows_for_batteries(dataset, fold.train_battery_ids)
         validation_rows = _rows_for_batteries(
             dataset, fold.validation_battery_ids
         )
+        fold_initialization = fold_initializer(fold, train_rows.copy(), config)
         preprocessors = {
             feature_set: fit_protocol_preprocessor(
                 dataset,
@@ -823,10 +868,13 @@ def run_protocol_aware_search(
                 learning_rate=candidate.learning_rate,
                 random_seed=candidate_seed,
             )
-            parameter_count = candidate_parameter_count(
-                candidate,
-                transformed_input_dimension=input_dimension,
-                number_of_intervals=config.number_of_intervals,
+            parameter_count = model_parameter_count(
+                model_factory(
+                    candidate,
+                    input_dimension,
+                    config.number_of_intervals,
+                    fold_initialization,
+                )
             )
             training = train_one_fold(
                 train_prepared,
@@ -835,10 +883,11 @@ def run_protocol_aware_search(
                 fold_number=fold.fold_number,
                 config=candidate_config,
                 feature_names=feature_names,
-                model_factory=lambda candidate=candidate: _candidate_model(
+                model_factory=lambda candidate=candidate: model_factory(
                     candidate,
-                    number_of_features=input_dimension,
-                    number_of_intervals=config.number_of_intervals,
+                    input_dimension,
+                    config.number_of_intervals,
+                    fold_initialization,
                 ),
             )
             fold_trainings[candidate.candidate_id] = training
@@ -906,6 +955,13 @@ def run_protocol_aware_search(
             selected_parameter_count,
             selected_input_dimension,
         )
+        if hooks.prediction_enrichment is not None:
+            predictions = hooks.prediction_enrichment(
+                predictions,
+                selected_training.model,
+                test_prepared,
+                selected_feature_names,
+            )
         prediction_frames.append(predictions)
         metric_rows.append(
             {
@@ -958,6 +1014,20 @@ def run_protocol_aware_search(
             config=config,
             feature_names=selected_feature_names,
         )
+        if hooks.metadata_enrichment is not None:
+            metadata_path = paths[2]
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            additions = hooks.metadata_enrichment(
+                metadata,
+                selected_training.model,
+                fold,
+                fold_initialization,
+            )
+            metadata.update(dict(additions))
+            metadata_path.write_text(
+                json.dumps(metadata, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
         checkpoint_paths.append(paths[0])
         preprocessor_paths.append(paths[1])
         metadata_paths.append(paths[2])
@@ -972,7 +1042,6 @@ def run_protocol_aware_search(
         pd.concat(prediction_frames, ignore_index=True)
         .sort_values(["battery_id", "prediction_cycle"])
         .reset_index(drop=True)
-        .loc[:, SELECTED_OOF_PREDICTION_COLUMNS]
     )
     validate_selected_oof_predictions(dataset, oof_predictions)
     expected = dataset.sort_values(["battery_id", "prediction_cycle"]).reset_index(

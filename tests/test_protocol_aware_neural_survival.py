@@ -15,6 +15,7 @@ from pipeline.ml.search_protocol_aware_neural_survival import (
     PROTOCOL_NEURAL_CANDIDATES,
     ProtocolNeuralCandidate,
     ProtocolPreprocessor,
+    ProtocolSearchHooks,
     fit_protocol_preprocessor,
     run_protocol_aware_search,
     select_candidate_id,
@@ -240,3 +241,31 @@ def test_fixed_candidate_matrix_is_exact() -> None:
         ("protocol_hidden8", CORE_PLUS_PROTOCOL_FEATURE_SET, (8,), 0.2, 0.001),
         ("protocol_hidden16_8", CORE_PLUS_PROTOCOL_FEATURE_SET, (16, 8), 0.2, 0.001),
     ]
+
+
+def test_explicit_default_hooks_preserve_protocol_search_behavior(
+    tmp_path: Path,
+) -> None:
+    dataset = _synthetic_dataset()
+    candidates = (
+        ProtocolNeuralCandidate("core_small", CORE_FEATURE_SET, (8,), 0.2, 0.001),
+        ProtocolNeuralCandidate("protocol_small", CORE_PLUS_PROTOCOL_FEATURE_SET, (8,), 0.2, 0.001),
+    )
+    common = dict(
+        config=TrainingConfig(number_of_folds=2, validation_fraction=0.4, maximum_epochs=2,
+                              early_stopping_patience=1),
+        candidates=candidates,
+    )
+    plain = run_protocol_aware_search(
+        dataset, model_directory=tmp_path / "plain/models", candidate_results_path=tmp_path / "plain/candidates.parquet",
+        fold_metrics_path=tmp_path / "plain/metrics.parquet", oof_predictions_path=tmp_path / "plain/oof.parquet",
+        **common,
+    )
+    explicit = run_protocol_aware_search(
+        dataset, model_directory=tmp_path / "explicit/models", candidate_results_path=tmp_path / "explicit/candidates.parquet",
+        fold_metrics_path=tmp_path / "explicit/metrics.parquet", oof_predictions_path=tmp_path / "explicit/oof.parquet",
+        hooks=ProtocolSearchHooks(), **common,
+    )
+    pd.testing.assert_frame_equal(plain.candidate_results, explicit.candidate_results)
+    pd.testing.assert_frame_equal(plain.fold_metrics, explicit.fold_metrics)
+    pd.testing.assert_frame_equal(plain.oof_predictions, explicit.oof_predictions)
