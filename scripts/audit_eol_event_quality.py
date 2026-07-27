@@ -19,6 +19,7 @@ from pipeline.transforms.build_discharge_cycles_health import (
     MAX_CAPACITY_AH,
     MIN_CAPACITY_AH,
 )
+from pipeline.ml.survival_event_validation import event_position as _shared_event_position
 from pipeline.ml.survival_cycle_eligibility import (
     RAW_EVENT_QUALITY_AUDIT_POLICY,
 )
@@ -147,45 +148,7 @@ def event_position(
     rule: str,
 ) -> int | None:
     """Return the zero-based event position in an already-usable series."""
-    values = np.asarray(list(capacities), dtype=float)
-    if len(values) == 0 or not np.isfinite(threshold):
-        return None
-
-    below = values <= threshold
-    if rule == "rule_single_crossing":
-        matches = np.flatnonzero(below)
-    elif rule == "rule_two_of_next_three":
-        matches = np.asarray(
-            [
-                i
-                for i in range(len(values))
-                if below[i] and below[i + 1 : i + 4].sum() >= 2
-            ],
-            dtype=int,
-        )
-    elif rule == "rule_three_consecutive":
-        matches = np.asarray(
-            [
-                i
-                for i in range(max(0, len(values) - 2))
-                if below[i : i + 3].all()
-            ],
-            dtype=int,
-        )
-    elif rule == "rule_rolling_median_3":
-        matches = np.asarray(
-            [
-                i
-                for i in range(2, len(values))
-                if float(np.median(values[i - 2 : i + 1])) <= threshold
-            ],
-            dtype=int,
-        )
-    else:
-        raise ValueError(f"Unknown event-validation rule: {rule}")
-    return int(matches[0]) if len(matches) else None
-
-
+    return _shared_event_position(capacities, threshold, rule)
 def detect_events(
     usable_cycles: pd.DataFrame,
     threshold: float,
