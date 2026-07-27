@@ -2,7 +2,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from config import FILES
+from dashboard.config import FILES
+from dashboard.neural_survival_view import show_neural_survival
 
 
 st.set_page_config(
@@ -641,6 +642,7 @@ def main() -> None:
             "Duration",
             "Correlations",
             "Data Quality",
+            "Neural Survival",
         ]
     )
 
@@ -667,6 +669,8 @@ def main() -> None:
 
     with tabs[7]:
         show_data_quality(data)
+    with tabs[8]:
+        show_neural_survival()
 
 
 if __name__ == "__main__":
