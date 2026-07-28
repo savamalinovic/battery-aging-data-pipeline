@@ -60,6 +60,10 @@ def _validate_manifest(value: object) -> dict[str, Any]:
         if not isinstance(fold["architecture"],dict) or not isinstance(fold["feature_policy"],dict): raise BundleValidationError("manifest architecture and feature policy must be objects")
     return value
 
+def validate_neural_survival_bundle_manifest(value: object) -> dict[str, Any]:
+    """Validate a frozen bundle manifest without loading any model artifacts."""
+    return _validate_manifest(value)
+
 def _same(name: str, actual: object, expected: object, number: int) -> None:
     if actual != expected: raise BundleValidationError(f"fold {number} {name} differs between manifest and model metadata")
 
@@ -104,7 +108,7 @@ def _load_fold(bundle_path: Path, entry: dict[str, Any]) -> FoldRuntime:
 def load_neural_survival_bundle(bundle_directory: Path) -> NeuralSurvivalBundle:
     path=Path(bundle_directory); manifest_path=path/"manifest.json"
     if not manifest_path.is_file(): raise BundleValidationError(f"bundle manifest is missing: {manifest_path}")
-    try: manifest=_validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")))
+    try: manifest=validate_neural_survival_bundle_manifest(json.loads(manifest_path.read_text(encoding="utf-8")))
     except json.JSONDecodeError as exc: raise BundleValidationError("bundle manifest is not valid JSON") from exc
     return NeuralSurvivalBundle(path,manifest,tuple(_load_fold(path,item) for item in manifest["folds"]))
 
