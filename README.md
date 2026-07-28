@@ -134,6 +134,11 @@ pipeline/
   main.py
   cloud_main.py
   s3_io.py
+  ml/
+    build_survival_dataset.py
+    train_neural_survival.py
+    neural_survival_inference.py
+    batch_neural_survival_inference.py
 
 dashboard/
   app.py
@@ -143,6 +148,12 @@ scripts/
   validate_outputs.py
   inspect_capacity_plausibility.py
   build_*_local.py
+  train_neural_survival_local.py
+  run_neural_survival_inference_local.py
+  run_neural_survival_batch_local.py
+
+models/
+  neural_survival_inference_bundle/
 
 docs/
   local_run.md
@@ -370,6 +381,91 @@ data/dashboard/dashboard_manifest.parquet
 
 ---
 
+## Machine Learning: Neural Survival Model
+
+The project includes an **exploratory discrete-time neural survival model** for estimating the remaining useful life (RUL) until a persistent degradation warning. The warning endpoint is reached when capacity falls to at most **80% of the early baseline**, confirmed by a two-of-the-next-three-observations rule. It is a degradation-warning target, not the project's 70% SOH final EOL definition.
+
+The model uses only information available at each prediction cycle: current and recent capacity behavior, capacity slope and variability, temperature, voltage drop, discharge duration, and cycle count. Future-derived SOH and EOL fields, as well as battery ID, are excluded from model features.
+
+```text
+health-valid discharge cycles + experiment metadata
+        |
+        v
+causal survival landmark dataset
+        |
+        v
+battery-grouped cross-validation and PyTorch training
+        |
+        v
+five frozen fold models + preprocessors
+        |
+        v
+RUL and degradation-warning probability predictions
+```
+
+Key design points:
+
+- 20 discrete intervals of 10 discharge cycles, with a 200-cycle prediction horizon;
+- a compact PyTorch network with 11 causal numeric inputs and 508 trainable parameters;
+- grouped cross-validation by battery, so a battery never appears in both training and held-out evaluation data;
+- right-censoring support for batteries whose degradation-warning endpoint was not observed;
+- a frozen five-fold ensemble for inference, with per-fold preprocessing and SHA-256-validated bundle artifacts.
+
+The current cohort contains 27 independent batteries, including 10 observed warning events. Results are therefore exploratory and are not a calibrated uncertainty estimate, an operational safety threshold, or evidence of production readiness.
+
+### ML Outputs
+
+```text
+data/ml/survival_landmark_dataset.parquet
+data/ml/neural_survival_oof_dashboard_predictions.parquet
+data/ml/neural_survival_ensemble_predictions.parquet
+data/ml/neural_survival_batch_predictions.parquet
+data/ml/neural_survival_batch_eligibility.parquet
+models/neural_survival_inference_bundle/
+```
+
+`neural_survival_oof_dashboard_predictions.parquet` contains held-out, out-of-fold predictions and is the only artifact intended for accuracy and predicted-versus-actual evaluation. `neural_survival_ensemble_predictions.parquet` and batch outputs are diagnostic or new-battery inference outputs; they must not be used to report historical test accuracy.
+
+### Run ML Locally
+
+First run the main pipeline so that the health-valid discharge-cycle output exists, then install the ML dependencies:
+
+```bash
+pip install -r requirements-ml.txt
+```
+
+Build the audited survival cohort and causal landmark dataset:
+
+```bash
+python -m scripts.audit_survival_cohort
+python -m scripts.build_survival_dataset_local
+```
+
+Train the grouped cross-validation experiment:
+
+```bash
+python -m scripts.train_neural_survival_local
+```
+
+After the selected model artifacts and calibration results are available, build the immutable inference bundle and export dashboard artifacts:
+
+```bash
+python -m scripts.build_neural_survival_bundle_local
+python -m scripts.run_neural_survival_inference_local
+```
+
+To predict for the latest eligible cycle of each battery with the frozen bundle:
+
+```bash
+python -m scripts.run_neural_survival_batch_local --overwrite
+```
+
+Use `--mode all_landmarks` to export all valid historical prediction landmarks instead of only the latest eligible cycle. Batch inference records an eligibility artifact for every supplied battery and does not emit predictions after a degradation-warning endpoint has already been observed.
+
+Further technical documentation is available in [the survival dataset guide](docs/ml_survival_dataset.md), [model architecture](docs/ml_neural_survival_architecture.md), [cross-validation results](docs/ml_neural_survival_results.md), [frozen inference bundle](docs/ml_neural_survival_inference.md), and [batch inference guide](docs/ml_neural_survival_batch_inference.md).
+
+---
+
 ## Dashboard
 
 The Streamlit dashboard visualizes the final Parquet outputs.
@@ -391,6 +487,7 @@ Main dashboard sections:
 - Duration
 - Correlations
 - Data Quality
+- Neural Survival / degradation-warning RUL (when the required ML artifacts are present)
 
 The dashboard uses user-friendly labels instead of raw technical column names.
 
@@ -459,6 +556,7 @@ Install dependencies:
 pip install -r requirements-pipeline.txt
 pip install -r requirements-ingestion.txt
 pip install -r requirements-dashboard.txt
+pip install -r requirements-ml.txt  # required only for ML training or inference
 ```
 
 Create `.env`:
