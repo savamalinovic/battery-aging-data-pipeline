@@ -27,6 +27,7 @@ from pipeline.ml.discrete_time_survival import (
     hazards_to_survival,
     logits_to_hazards,
     median_rul_from_survival,
+    q25_rul_from_survival,
     restricted_expected_rul_from_survival,
 )
 from pipeline.ml.evaluate_neural_survival import horizon_targets
@@ -73,22 +74,6 @@ def calibrated_logits(logits: torch.Tensor | object, beta: float) -> torch.Tenso
     if not np.isfinite(beta):
         raise ValueError("beta must be finite")
     return values + float(beta)
-
-
-def q25_rul_from_survival(survival: torch.Tensor | object) -> torch.Tensor:
-    """Return the first modeled boundary where cumulative event risk is >=25%."""
-    values = torch.as_tensor(survival)
-    if values.ndim != 2 or values.shape[1] != NUMBER_OF_INTERVALS:
-        raise ValueError(f"survival must have shape (batch_size, {NUMBER_OF_INTERVALS})")
-    if not values.is_floating_point() or not torch.isfinite(values).all():
-        raise ValueError("survival must be finite floating-point values")
-    if ((values < 0) | (values > 1)).any():
-        raise ValueError("survival must be between zero and one")
-    reached = values <= 0.75
-    first = reached.to(dtype=torch.int64).argmax(dim=1)
-    boundary = (first + 1) * INTERVAL_WIDTH
-    fallback = torch.full_like(boundary, MAXIMUM_HORIZON)
-    return torch.where(reached.any(dim=1), boundary, fallback)
 
 
 def _as_likelihood_tensors(rows: pd.DataFrame, logits: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:

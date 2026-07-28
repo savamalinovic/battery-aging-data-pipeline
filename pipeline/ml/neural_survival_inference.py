@@ -12,8 +12,7 @@ import pandas as pd
 import torch
 
 from pipeline.ml.build_neural_survival_bundle import (BUNDLE_FORMAT_VERSION, ENDPOINT_DEFINITION, INTERVAL_WIDTH, MAXIMUM_HORIZON, MODEL_FAMILY, NUMBER_OF_INTERVALS, PRIMARY_INFERENCE_POLICY, VALIDATION_RULE, WARNING_POLICY, sha256_file)
-from pipeline.ml.calibrate_neural_survival import q25_rul_from_survival
-from pipeline.ml.discrete_time_survival import event_probability_by_horizon, logits_to_survival, median_rul_from_survival, restricted_expected_rul_from_survival
+from pipeline.ml.discrete_time_survival import event_probability_by_horizon, logits_to_survival, median_rul_from_survival, q25_rul_from_survival, restricted_expected_rul_from_survival
 from pipeline.ml.shared_risk_neural_survival import SharedRiskNeuralSurvivalMLP
 
 HORIZONS = (10, 20, 50, 100, 200)

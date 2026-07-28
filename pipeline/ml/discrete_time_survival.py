@@ -359,6 +359,24 @@ def median_rul_from_survival(
     return torch.where(reached.any(dim=1), boundary, fallback)
 
 
+def q25_rul_from_survival(
+    survival: Tensor | object,
+    interval_width: int = INTERVAL_WIDTH,
+    maximum_horizon: int = MAXIMUM_HORIZON,
+) -> Tensor:
+    """Return first <=0.75 boundary, or the maximum horizon if never reached."""
+    number_of_intervals = maximum_horizon // interval_width
+    _validate_configuration(
+        interval_width, maximum_horizon, number_of_intervals
+    )
+    values = _validate_survival(survival, number_of_intervals)
+    reached = values <= 0.75
+    first = reached.to(dtype=torch.int64).argmax(dim=1)
+    boundary = (first + 1) * interval_width
+    fallback = torch.full_like(boundary, maximum_horizon)
+    return torch.where(reached.any(dim=1), boundary, fallback)
+
+
 def restricted_expected_rul_from_survival(
     survival: Tensor | object,
     interval_width: int = INTERVAL_WIDTH,
