@@ -1,0 +1,15 @@
+# CPU-only PyTorch is obtained from the official PyTorch CPU wheel index.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Direct inference dependencies, pinned to the frozen bundle's local runtime.
+numpy==2.4.6
+pandas==3.0.3
+pyarrow==24.0.0
+scikit-learn==1.9.0
+joblib==1.5.3
+torch==2.13.0+cpu
+
+# scikit-learn runtime requirements needed when deserializing preprocessors.
+scipy==1.17.1
+narwhals==2.21.2
+threadpoolctl==3.6.0

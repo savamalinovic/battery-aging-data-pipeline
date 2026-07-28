@@ -1,0 +1,35 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY requirements-ml-inference.txt ./
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements-ml-inference.txt
+
+# Copy only the modules reached by the frozen batch-inference runner. Inputs,
+# outputs, and the frozen bundle are deliberately supplied through mounts.
+COPY pipeline/__init__.py pipeline/__init__.py
+COPY pipeline/ml/__init__.py pipeline/ml/__init__.py
+COPY pipeline/ml/batch_neural_survival_inference.py pipeline/ml/
+COPY pipeline/ml/build_neural_survival_bundle.py pipeline/ml/
+COPY pipeline/ml/build_survival_dataset.py pipeline/ml/
+COPY pipeline/ml/build_survival_inference_features.py pipeline/ml/
+COPY pipeline/ml/discrete_time_survival.py pipeline/ml/
+COPY pipeline/ml/neural_survival_inference.py pipeline/ml/
+COPY pipeline/ml/protocol_preprocessor_runtime.py pipeline/ml/search_protocol_aware_neural_survival.py
+COPY pipeline/ml/shared_risk_neural_survival.py pipeline/ml/
+COPY pipeline/ml/survival_cycle_eligibility.py pipeline/ml/
+COPY pipeline/ml/survival_event_validation.py pipeline/ml/
+COPY scripts/run_neural_survival_batch_local.py scripts/
+
+RUN groupadd --gid 10001 inference \
+    && useradd --uid 10001 --gid inference --create-home --shell /usr/sbin/nologin inference \
+    && chown -R inference:inference /app
+
+USER inference
+
+ENTRYPOINT ["python", "scripts/run_neural_survival_batch_local.py", "--health-path", "/input/discharge_cycles_health.parquet", "--metadata-path", "/config/battery_experiment_metadata.csv", "--bundle-directory", "/model/neural_survival_inference_bundle", "--output-path", "/output/neural_survival_batch_predictions.parquet", "--eligibility-output-path", "/output/neural_survival_batch_eligibility.parquet", "--mode", "latest"]
