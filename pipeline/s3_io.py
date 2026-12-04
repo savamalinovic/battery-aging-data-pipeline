@@ -3,8 +3,20 @@ from pathlib import Path
 import boto3
 
 
-def get_s3_client(region_name: str | None = None):
-    return boto3.client("s3", region_name=region_name)
+def get_s3_client(
+    region_name: str | None = None,
+    endpoint_url: str | None = None,
+):
+    """Create an S3 client, optionally targeting an explicitly supplied emulator.
+
+    Omitting ``endpoint_url`` preserves boto3's normal AWS endpoint and
+    credential-chain behaviour.  Callers are intentionally responsible for
+    deciding whether an endpoint is safe for their environment.
+    """
+    kwargs = {"region_name": region_name}
+    if endpoint_url is not None:
+        kwargs["endpoint_url"] = endpoint_url
+    return boto3.client("s3", **kwargs)
 
 
 def download_s3_prefix(
