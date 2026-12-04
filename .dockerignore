@@ -24,3 +24,11 @@ models/
 .idea/
 
 *.log
+
+# The Docker build context is intentionally limited to runtime source and
+# requirements.  These entries make accidental inclusion explicit even when
+# callers use a broader build context.
+tests/
+docs/
+dashboard/
+ingestion/

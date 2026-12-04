@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -24,7 +25,14 @@ def main() -> int:
     load_dotenv()
     try:
         config = cloud_inference_config_from_env()
-        client = get_s3_client(config.aws_region)
+        # AWS_ENDPOINT_URL_S3 is boto3's standard endpoint override used by
+        # LocalStack.  It is deliberately not part of the inference manifest.
+        endpoint_url = os.environ.get("AWS_ENDPOINT_URL_S3") or None
+        client = (
+            get_s3_client(config.aws_region, endpoint_url=endpoint_url)
+            if endpoint_url is not None
+            else get_s3_client(config.aws_region)
+        )
         result = run_cloud_neural_survival_inference(config=config, s3_client=client)
     except Exception as exc:
         print(f"cloud neural-survival inference failed: {exc}", file=sys.stderr)

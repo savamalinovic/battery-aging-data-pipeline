@@ -75,7 +75,7 @@ module makes no AWS calls.
 .venv/bin/python -m pytest tests/test_cloud_neural_survival_inference.py -q -s -p no:cacheprovider
 ```
 
-The tests use an injected in-memory S3 client and make no real AWS calls or
-need AWS credentials. This phase deliberately does not supply ECS task,
-container, ECR, Step Functions, or IAM-policy wiring; that is the next
-deployment phase.
+The tests use an injected in-memory S3 client and run without AWS credentials.
+The [cloud Docker guide](ml_neural_survival_cloud_docker.md) covers the CPU
+image and the end-to-end check using LocalStack. Running the ML image on AWS
+requires its own ECR image, ECS task definition, and IAM configuration.

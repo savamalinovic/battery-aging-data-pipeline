@@ -1,0 +1,41 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TMPDIR=/tmp
+
+WORKDIR /app
+
+COPY requirements-ml-inference.txt requirements-ml-cloud.txt ./
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements-ml-cloud.txt
+
+# This is the local inference runtime plus the reviewed S3 wrapper and its
+# cloud CLI.  No training, model, input, output, or dashboard source is baked
+# into the image.
+COPY pipeline/__init__.py pipeline/__init__.py
+COPY pipeline/s3_io.py pipeline/s3_io.py
+COPY pipeline/ml/__init__.py pipeline/ml/__init__.py
+COPY pipeline/ml/batch_neural_survival_inference.py pipeline/ml/
+COPY pipeline/ml/build_neural_survival_bundle.py pipeline/ml/
+COPY pipeline/ml/build_survival_dataset.py pipeline/ml/
+COPY pipeline/ml/build_survival_inference_features.py pipeline/ml/
+COPY pipeline/ml/cloud_neural_survival_inference.py pipeline/ml/
+COPY pipeline/ml/discrete_time_survival.py pipeline/ml/
+COPY pipeline/ml/neural_survival_inference.py pipeline/ml/
+# Legacy bundle compatibility shim is copied to the legacy import location.
+COPY pipeline/ml/protocol_preprocessor_runtime.py pipeline/ml/search_protocol_aware_neural_survival.py
+COPY pipeline/ml/shared_risk_neural_survival.py pipeline/ml/
+COPY pipeline/ml/survival_cycle_eligibility.py pipeline/ml/
+COPY pipeline/ml/survival_event_validation.py pipeline/ml/
+COPY scripts/run_neural_survival_batch_cloud.py scripts/
+
+RUN groupadd --gid 10001 inference \
+    && useradd --uid 10001 --gid inference --create-home --shell /usr/sbin/nologin inference \
+    && mkdir -p /tmp/neural-survival \
+    && chown -R inference:inference /app /tmp/neural-survival
+
+USER 10001:10001
+
+ENTRYPOINT ["python", "scripts/run_neural_survival_batch_cloud.py"]
