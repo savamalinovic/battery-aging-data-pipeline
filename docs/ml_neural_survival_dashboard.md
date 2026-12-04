@@ -48,18 +48,12 @@ validated operational safety thresholds.
 
 ## Local launch
 
-Generate the frozen bundle and prediction artifacts first when they are not
-already available:
-
-```bash
-.venv/bin/python scripts/build_neural_survival_bundle_local.py
-.venv/bin/python scripts/run_neural_survival_inference_local.py
-```
+Stage the bundle and dashboard inputs with the [README quick start](../README.md#quick-start), or follow the [local rebuild guide](local_run.md#regenerate-the-evaluated-model-and-inference-bundle) to generate them.
 
 Then launch the existing dashboard from the repository root:
 
 ```bash
-.venv/bin/streamlit run dashboard/app.py
+python -m streamlit run dashboard/app.py
 ```
 
 Open `http://localhost:8501`, then select the **Neural Survival** tab. Missing,
