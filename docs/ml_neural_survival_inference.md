@@ -2,7 +2,7 @@
 
 The runtime bundle contains only the five frozen shared-risk PyTorch fold checkpoints, each saved preprocessor, metadata, and a deterministic `manifest.json`. It does not train, select, fit, or alter a model. The primary policy is the uncalibrated arithmetic mean of five survival curves over 20 ten-cycle intervals (maximum 200 cycles). Derived primary RUL values come from that averaged curve. Fold spread is explicitly model disagreement, not a confidence interval or calibrated uncertainty.
 
-Build with:
+The [local run guide](local_run.md#regenerate-the-evaluated-model-and-inference-bundle) generates the required selected checkpoints and fold calibration results. With those inputs available, build the bundle:
 
 ```bash
 .venv/bin/python scripts/build_neural_survival_bundle_local.py
@@ -28,4 +28,4 @@ Run:
 
 `data/ml/neural_survival_ensemble_predictions.parquet` is labeled `five_fold_ensemble_diagnostic` and carries an explicit `diagnostic_only_not_honest_oof_or_test_accuracy` notice. It may be used for new-battery or diagnostic inference only; it must not be used for OOF/test accuracy reporting because ensemble members may have seen historical batteries.
 
-The model remains exploratory: 27 batteries, 10 events, a 200-cycle horizon, and uncalibrated model-disagreement spread remain material limitations. The bundle is intended for later S3/ECS deployment and future dashboard integration, not a change to those systems.
+The model remains exploratory: 27 batteries, 10 events, a 200-cycle horizon, and uncalibrated model-disagreement spread remain material limitations. The bundle is used by the [Streamlit view](ml_neural_survival_dashboard.md) and the [S3 batch runner](ml_neural_survival_s3.md). See the [AWS deployment notes](aws_deploy.md) for verification status.

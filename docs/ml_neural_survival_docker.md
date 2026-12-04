@@ -11,24 +11,6 @@ does not contain the model bundle, data, predictions, targets, OOF artifacts,
 dashboard or training code, AWS credentials, or AWS integration. All inputs,
 the frozen bundle, and outputs are runtime mounts.
 
-## Docker permission prerequisite (this WSL environment)
-
-The current user cannot directly access `/var/run/docker.sock`; plain `docker`
-commands fail with permission denied. Choose one of these explicit options:
-
-- Prefix Docker commands with `sudo`. These are the command forms required in
-  this environment; enter the sudo password in an interactive terminal.
-- Intentionally add the user to Docker's group, then start a new login session:
-
-  ```bash
-  sudo usermod -aG docker "$USER"
-  # Log out and back in, or start a new login session, before using docker.
-  ```
-
-Security note: membership of the `docker` group effectively grants
-root-equivalent control of the host. Add users only when that access is
-intentional.
-
 ## CPU-only dependencies
 
 The image uses `python:3.12-slim`. `requirements-ml-inference.txt` pins NumPy
@@ -40,24 +22,33 @@ preprocessors.
 
 ## Build and run
 
+Run from the repository root with access to the Docker daemon. If the Docker
+socket reports `permission denied`, use `sudo docker` where appropriate for
+your installation, or use an account that already has daemon access.
+Membership in Docker's group grants root-equivalent access to the host.
+
+Use the [README quick start](../README.md#quick-start) to stage the input
+Parquet and model bundle in a fresh clone.
+
 ```bash
-sudo docker build \
+docker build \
   --file Dockerfile.ml-inference \
   --tag nasa-battery-ml-inference:local \
   .
 
-mkdir -p /home/savam/projects/nasa-battery-cloud-pipeline/data/ml-inference-output
-sudo chown 10001:10001 /home/savam/projects/nasa-battery-cloud-pipeline/data/ml-inference-output
+mkdir -p data/ml-inference-output
 
-sudo docker run --rm \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/data/cleaned,dst=/input,readonly \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/configs,dst=/config,readonly \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/models,dst=/model,readonly \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/data/ml-inference-output,dst=/output \
+docker run --rm --user "$(id -u):$(id -g)" \
+  --mount type=bind,src="$(pwd)/data/cleaned",dst=/input,readonly \
+  --mount type=bind,src="$(pwd)/configs",dst=/config,readonly \
+  --mount type=bind,src="$(pwd)/models",dst=/model,readonly \
+  --mount type=bind,src="$(pwd)/data/ml-inference-output",dst=/output \
   nasa-battery-ml-inference:local
 ```
 
-The container runs as unprivileged `inference` (UID/GID 10001). It expects:
+The image defaults to the unprivileged `inference` user (UID/GID 10001).
+The local commands use your host UID/GID so the container can write to the
+mounted output directory. Expected paths are:
 
 ```text
 /input/discharge_cycles_health.parquet
@@ -75,11 +66,11 @@ A second normal run fails safely when outputs exist. Use `--overwrite` only
 when replacement is intended:
 
 ```bash
-sudo docker run --rm \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/data/cleaned,dst=/input,readonly \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/configs,dst=/config,readonly \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/models,dst=/model,readonly \
-  --mount type=bind,src=/home/savam/projects/nasa-battery-cloud-pipeline/data/ml-inference-output,dst=/output \
+docker run --rm --user "$(id -u):$(id -g)" \
+  --mount type=bind,src="$(pwd)/data/cleaned",dst=/input,readonly \
+  --mount type=bind,src="$(pwd)/configs",dst=/config,readonly \
+  --mount type=bind,src="$(pwd)/models",dst=/model,readonly \
+  --mount type=bind,src="$(pwd)/data/ml-inference-output",dst=/output \
   nasa-battery-ml-inference:local --overwrite
 ```
 
@@ -90,18 +81,18 @@ web-server healthcheck.
 ## Reproduce and verify
 
 ```bash
-mkdir -p /tmp/nasa-neural-survival-reference
+reference_dir="$(mktemp -d)"
 .venv/bin/python scripts/run_neural_survival_batch_local.py \
-  --output-path /tmp/nasa-neural-survival-reference/neural_survival_batch_predictions.parquet \
-  --eligibility-output-path /tmp/nasa-neural-survival-reference/neural_survival_batch_eligibility.parquet
+  --output-path "$reference_dir"/neural_survival_batch_predictions.parquet \
+  --eligibility-output-path "$reference_dir"/neural_survival_batch_eligibility.parquet
 
 .venv/bin/python scripts/verify_neural_survival_docker_outputs.py \
-  --reference-predictions /tmp/nasa-neural-survival-reference/neural_survival_batch_predictions.parquet \
-  --reference-eligibility /tmp/nasa-neural-survival-reference/neural_survival_batch_eligibility.parquet \
-  --container-predictions /home/savam/projects/nasa-battery-cloud-pipeline/data/ml-inference-output/neural_survival_batch_predictions.parquet \
-  --container-eligibility /home/savam/projects/nasa-battery-cloud-pipeline/data/ml-inference-output/neural_survival_batch_eligibility.parquet \
-  --reference-bundle-manifest /home/savam/projects/nasa-battery-cloud-pipeline/models/neural_survival_inference_bundle/manifest.json \
-  --container-bundle-manifest /home/savam/projects/nasa-battery-cloud-pipeline/models/neural_survival_inference_bundle/manifest.json
+  --reference-predictions "$reference_dir"/neural_survival_batch_predictions.parquet \
+  --reference-eligibility "$reference_dir"/neural_survival_batch_eligibility.parquet \
+  --container-predictions data/ml-inference-output/neural_survival_batch_predictions.parquet \
+  --container-eligibility data/ml-inference-output/neural_survival_batch_eligibility.parquet \
+  --reference-bundle-manifest models/neural_survival_inference_bundle/manifest.json \
+  --container-bundle-manifest models/neural_survival_inference_bundle/manifest.json
 ```
 
 The verifier checks exact keys, strings/categories, nullable eligibility

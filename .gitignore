@@ -38,3 +38,6 @@ Thumbs.db
 *.log
 .aws/
 *.pem
+
+# Small generated artifacts for the clean-clone portfolio demo.
+!demo/battery-aging-demo.zip

@@ -586,7 +586,7 @@ def show_data_quality(data: dict[str, pd.DataFrame]) -> None:
             title="Raw data quality score by battery",
             labels=plot_labels(quality),
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     if not health_quality.empty:
         st.subheader("Health analytics eligibility")
@@ -601,7 +601,7 @@ def show_data_quality(data: dict[str, pd.DataFrame]) -> None:
             title="Bad discharge cycle percentage by battery",
             labels=plot_labels(health_quality),
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
         excluded = health_quality[
             health_quality["usable_for_health_analytics"] == False
